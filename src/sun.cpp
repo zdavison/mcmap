@@ -87,7 +87,7 @@ void Field::resize(int32_t x, int32_t z, uint32_t width, uint32_t depth) {
   sizeX = width;
   sizeZ = depth;
 
-  terrain.assign(size_t(width) * depth, constants::min_y);
+  terrain.assign(size_t(width) * depth, constants::min_y - 1);
   horizon.assign(size_t(width) * depth, constants::min_y);
 }
 
@@ -116,10 +116,25 @@ int32_t margin(const Angles &angles, int32_t heightRange) {
   return int32_t(std::min(float(margin_limit), std::max(0.f, reach)));
 }
 
-bool unpack_heightmap(const std::vector<int64_t> &packed, int16_t out[256]) {
+int32_t range(const Field &field) {
+  int16_t low = constants::max_y, high = constants::min_y - 1;
+
+  for (const int16_t column : field.terrain) {
+    if (column < constants::min_y)
+      continue;
+
+    low = std::min(low, column);
+    high = std::max(high, column);
+  }
+
+  return high < low ? 0 : int32_t(high) - int32_t(low);
+}
+
+bool unpack_heightmap(const std::vector<int64_t> &packed, int16_t out[256],
+                      int16_t floor) {
   constexpr size_t bits = 9, entries = 256, mask = 0x1ff;
   constexpr size_t perLong = 64 / bits;
-  constexpr int16_t offset = constants::min_y - 1;
+  const int16_t offset = floor - 1;
 
   // Chunks from 1.16 onward waste the top 4 bits of each long rather than let
   // an entry straddle a boundary.
@@ -177,8 +192,9 @@ void loadRegion(const fs::path &file, int32_t regionX, int32_t regionZ,
     const int32_t chunkZ = (regionZ << 5) + (chunk >> 5);
 
     // Skip a chunk that lies wholly outside the field
-    if (!field.contains(chunkX << 4, chunkZ << 4) &&
-        !field.contains((chunkX << 4) + 15, (chunkZ << 4) + 15))
+    if ((chunkX << 4) + 15 < field.minX || (chunkZ << 4) + 15 < field.minZ ||
+        chunkX << 4 >= field.minX + int32_t(field.sizeX) ||
+        chunkZ << 4 >= field.minZ + int32_t(field.sizeZ))
       continue;
 
     const uint32_t offset =
@@ -192,10 +208,18 @@ void loadRegion(const fs::path &file, int32_t regionX, int32_t regionZ,
     nbt::NBT data;
 
     if (!nbt::parse(buffer.data(), length, data) ||
-        !data.contains("Heightmaps"))
+        !data.contains("DataVersion"))
       continue;
 
-    const nbt::NBT &maps = data["Heightmaps"];
+    // 1.18 moved the chunk tags out of Level, and dropped the world floor
+    // from 0 to -64 at the same time.
+    const bool modern = data["DataVersion"].get<int>() >= 2844;
+    const nbt::NBT &root = modern ? data : data["Level"];
+
+    if (!root.contains("Heightmaps"))
+      continue;
+
+    const nbt::NBT &maps = root["Heightmaps"];
 
     if (!maps.contains("MOTION_BLOCKING"))
       continue;
@@ -204,7 +228,7 @@ void loadRegion(const fs::path &file, int32_t regionX, int32_t regionZ,
 
     if (!unpack_heightmap(
             *maps["MOTION_BLOCKING"].get<const nbt::NBT::tag_long_array_t *>(),
-            heights))
+            heights, modern ? constants::min_y : 0))
       continue;
 
     for (uint8_t z = 0; z < 16; z++)
@@ -229,10 +253,13 @@ Field load(const fs::path &regionDir, int32_t minX, int32_t minZ,
   if (!fs::exists(regionDir))
     return field;
 
-  for (int32_t regionZ = REGION(minZ); regionZ <= REGION(minZ + int32_t(sizeZ) - 1);
-       regionZ++)
-    for (int32_t regionX = REGION(minX);
-         regionX <= REGION(minX + int32_t(sizeX) - 1); regionX++) {
+  // REGION takes chunk coordinates, so a block coordinate needs CHUNK first
+  const int32_t firstX = REGION(CHUNK(minX)), firstZ = REGION(CHUNK(minZ));
+  const int32_t lastX = REGION(CHUNK(minX + int32_t(sizeX) - 1));
+  const int32_t lastZ = REGION(CHUNK(minZ + int32_t(sizeZ) - 1));
+
+  for (int32_t regionZ = firstZ; regionZ <= lastZ; regionZ++)
+    for (int32_t regionX = firstX; regionX <= lastX; regionX++) {
       const fs::path file =
           regionDir / fmt::format("r.{}.{}.mca", regionX, regionZ);
 

@@ -51,23 +51,32 @@ int render(const Settings::WorldOptions &options, const Colors::Palette &colors,
   mcmap::sun::Field sun_field;
 
   if (options.sun) {
-    const int32_t reach = mcmap::sun::margin(
-        sun_angles, options.boundaries.maxY - options.boundaries.minY + 1);
+    // Size the margin to the terrain, not to the world. A world 384 blocks
+    // tall would otherwise pull in a ring of chunks that hold nothing tall
+    // enough to cast a shadow that far.
+    sun_field = mcmap::sun::load(
+        options.regionDir(), options.boundaries.minX, options.boundaries.minZ,
+        options.boundaries.sizeX(), options.boundaries.sizeZ());
 
-    const uint64_t columns =
-        uint64_t(options.boundaries.sizeX() + 2 * reach) *
-        uint64_t(options.boundaries.sizeZ() + 2 * reach);
+    const int32_t reach =
+        mcmap::sun::margin(sun_angles, mcmap::sun::range(sun_field));
+
+
+    const uint64_t columns = uint64_t(options.boundaries.sizeX() + 2 * reach) *
+                             uint64_t(options.boundaries.sizeZ() + 2 * reach);
 
     if (columns * 4 > options.mem_limit / 8) {
       logger::warn("Sun map for this render would need {}MB; casting no "
-                      "shadows. Lower -from/-to or raise -mb.",
-                      columns * 4 / (1024 * 1024));
+                   "shadows. Narrow the render or raise -mb.",
+                   columns * 4 / (1024 * 1024));
+      sun_field = mcmap::sun::Field();
     } else {
-      sun_field = mcmap::sun::load(
-          options.regionDir(), options.boundaries.minX - reach,
-          options.boundaries.minZ - reach,
-          options.boundaries.sizeX() + 2 * reach,
-          options.boundaries.sizeZ() + 2 * reach);
+      if (reach)
+        sun_field = mcmap::sun::load(options.regionDir(),
+                                     options.boundaries.minX - reach,
+                                     options.boundaries.minZ - reach,
+                                     options.boundaries.sizeX() + 2 * reach,
+                                     options.boundaries.sizeZ() + 2 * reach);
 
       mcmap::sun::sweep(sun_field, sun_angles);
     }

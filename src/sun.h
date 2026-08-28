@@ -62,12 +62,19 @@ struct Field {
 };
 
 // Unpack a MOTION_BLOCKING heightmap into 256 world Y values, one for each
-// column of a chunk, ordered z-major. Returns false if the array is unusable.
-bool unpack_heightmap(const std::vector<int64_t> &packed, int16_t out[256]);
+// column of a chunk, ordered z-major. Entries count from the world floor,
+// which sits at 0 before 1.18 and at -64 from 1.18 on. Returns false if the
+// array is unusable.
+bool unpack_heightmap(const std::vector<int64_t> &packed, int16_t out[256],
+                      int16_t floor = constants::min_y);
 
 // How far a shadow can reach, in blocks, for a world of the given height
 // range. Clamped, so that a sun near the horizon cannot stall a render.
 int32_t margin(const Angles &, int32_t heightRange);
+
+// Height between the lowest and the highest column that holds a solid block.
+// Columns with no solid block do not count.
+int32_t range(const Field &);
 
 void sweep(Field &, const Angles &);
 

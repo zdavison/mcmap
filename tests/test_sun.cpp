@@ -3,6 +3,11 @@
 #include <set>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fmt/format.h>
+#include <fstream>
+#include <zlib.h>
+#include "./samples.h"
 
 using mcmap::sun::Angles;
 using mcmap::sun::Field;
@@ -252,4 +257,116 @@ TEST(TestSunFaces, NormalisingKeepsTheRatioBetweenFaces) {
 
   // The south wall still outshines the east wall under a southern sun.
   EXPECT_GT(raw.left, raw.right);
+}
+
+TEST(TestSunRange, IsZeroOnFlatGround) {
+  EXPECT_EQ(mcmap::sun::range(flat()), 0);
+}
+
+TEST(TestSunRange, MeasuresTheTallestColumnAboveTheLowest) {
+  Field f = flat();
+  f.terrain[f.index(3, 3)] = 20;
+  f.terrain[f.index(4, 4)] = -5;
+
+  EXPECT_EQ(mcmap::sun::range(f), 25);
+}
+
+TEST(TestSunRange, IgnoresColumnsWithNoSolidBlock) {
+  Field f;
+  f.resize(0, 0, 4, 4);
+  f.terrain[f.index(1, 1)] = 10;
+  f.terrain[f.index(2, 2)] = 12;
+
+  EXPECT_EQ(mcmap::sun::range(f), 2);
+}
+
+TEST(TestSunRange, IsZeroOnAnEmptyField) {
+  EXPECT_EQ(mcmap::sun::range(Field()), 0);
+}
+
+namespace {
+
+void writeBigEndian(std::ofstream &out, uint32_t value, size_t bytes) {
+  for (size_t i = bytes; i-- > 0;)
+    out.put(char((value >> (i * 8)) & 0xff));
+}
+
+// Write a region file holding the sample chunk at one chunk position.
+std::filesystem::path writeRegion(const std::string &name, int32_t chunkX,
+                                  int32_t chunkZ) {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / ("mcmap_sun_" + name);
+  std::filesystem::create_directories(dir);
+
+  uLongf compressedSize = compressBound(chunk_nbt_len);
+  std::vector<uint8_t> compressed(compressedSize);
+  compress(compressed.data(), &compressedSize, chunk_nbt, chunk_nbt_len);
+
+  const std::filesystem::path file =
+      dir / fmt::format("r.{}.{}.mca", chunkX >> 5, chunkZ >> 5);
+  std::ofstream out(file, std::ios::binary);
+
+  const uint16_t slot = ((chunkZ & 0x1f) << 5) + (chunkX & 0x1f);
+
+  for (uint16_t i = 0; i < REGIONSIZE * REGIONSIZE; i++)
+    writeBigEndian(out, i == slot ? (2 << 8) | 1 : 0, 4);
+
+  for (uint16_t i = 0; i < REGIONSIZE * REGIONSIZE; i++)
+    writeBigEndian(out, 0, 4);
+
+  writeBigEndian(out, uint32_t(compressedSize) + 1, 4);
+  out.put(char(2)); // zlib
+  out.write((const char *)compressed.data(), compressedSize);
+
+  return dir;
+}
+
+size_t filled(const Field &f) {
+  size_t count = 0;
+
+  for (const int16_t column : f.terrain)
+    if (column >= mcmap::constants::min_y)
+      count++;
+
+  return count;
+}
+
+} // namespace
+
+TEST(TestSunLoad, ReadsEveryColumnOfAChunkAtTheOrigin) {
+  const auto dir = writeRegion("origin", 0, 0);
+
+  EXPECT_EQ(filled(mcmap::sun::load(dir, 0, 0, 16, 16)), 256u);
+}
+
+// A region file covers 512 blocks, so a block coordinate needs two shifts to
+// reach a region index. Getting that wrong finds no file at all.
+TEST(TestSunLoad, FindsAChunkFarFromTheOrigin) {
+  const auto dir = writeRegion("far", 100, 100);
+
+  EXPECT_EQ(filled(mcmap::sun::load(dir, 1600, 1600, 16, 16)), 256u);
+}
+
+TEST(TestSunLoad, LeavesColumnsOutsideAnyChunkEmpty) {
+  const auto dir = writeRegion("gap", 0, 0);
+
+  EXPECT_EQ(filled(mcmap::sun::load(dir, 64, 64, 16, 16)), 0u);
+}
+
+TEST(TestSunLoad, ReturnsAnEmptyFieldForAMissingDirectory) {
+  const Field f = mcmap::sun::load("/nonexistent/mcmap/regions", 0, 0, 16, 16);
+
+  EXPECT_EQ(filled(f), 0u);
+}
+
+TEST(TestSunHeightmap, CountsFromTheGivenWorldFloor) {
+  std::vector<int64_t> packed(37, 0);
+  packed[0] = int64_t(70);
+
+  int16_t modern[256], legacy[256];
+  ASSERT_TRUE(mcmap::sun::unpack_heightmap(packed, modern));
+  ASSERT_TRUE(mcmap::sun::unpack_heightmap(packed, legacy, 0));
+
+  EXPECT_EQ(modern[0], 70 + mcmap::constants::min_y - 1);
+  EXPECT_EQ(legacy[0], 70 - 1);
 }
