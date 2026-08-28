@@ -50,6 +50,7 @@ An experimental GUI is available for Windows and can be downloaded [here](https:
 |`-nobeacons`                  |do not render beacon beams                                                                                |
 |`-shading`                    |toggle shading (brightens blocks depending on height)                                                     |
 |`-lighting`                   |toggle lighting (brightens blocks depending on light)                                                     |
+|`-sun AZ ELEV`                |light from azimuth `AZ` and elevation `ELEV`, both in degrees, and cast shadows; adds to `-lighting`       |
 |`-nether`                     |render the nether                                                                                         |
 |`-end`                        |render the end                                                                                            |
 |`-dim[ension] [namespace:]id` |render a dimension by namespaced ID                                                                       |
