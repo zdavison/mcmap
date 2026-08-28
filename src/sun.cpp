@@ -1,5 +1,8 @@
 #include "./sun.h"
 #include "./chunk.h"
+#include "./worldloader.h"
+#include <nbt/parser.hpp>
+#include <translator.hpp>
 #include <algorithm>
 #include <cmath>
 
@@ -9,6 +12,7 @@ namespace sun {
 namespace {
 
 constexpr float radians = 3.14159265358979323846f / 180.f;
+constexpr int32_t margin_limit = 256;
 
 float band(float lit) {
   const float span = 1.f - constants::sun_ambient;
@@ -53,9 +57,22 @@ Faces faces(const Angles &angles, Map::Orientation orientation) {
   const float elevation = angles.elevation * radians;
   const float wall = std::cos(elevation);
 
-  return {std::max(0.f, std::sin(elevation)),
-          std::max(0.f, wall * dot(left_in(orientation), s)),
-          std::max(0.f, wall * dot(right_in(orientation), s))};
+  Faces f = {std::max(0.f, std::sin(elevation)),
+             std::max(0.f, wall * dot(left_in(orientation), s)),
+             std::max(0.f, wall * dot(right_in(orientation), s))};
+
+  // Normalise so that the brightest visible face always takes the full sun.
+  // Without this, a low sun leaves every face part-lit and a cast shadow
+  // barely reads against the ground around it.
+  const float brightest = std::max({f.top, f.left, f.right});
+
+  if (brightest > 0.f) {
+    f.top /= brightest;
+    f.left /= brightest;
+    f.right /= brightest;
+  }
+
+  return f;
 }
 
 float level(float direct, float mask, float emission) {
@@ -88,6 +105,142 @@ bool Field::lit(int32_t x, int32_t z, int32_t y) const {
     return true;
 
   return y >= horizon[index(x, z)];
+}
+
+int32_t margin(const Angles &angles, int32_t heightRange) {
+  if (angles.night())
+    return 0;
+
+  const float reach = float(heightRange) / std::tan(angles.elevation * radians);
+
+  return int32_t(std::min(float(margin_limit), std::max(0.f, reach)));
+}
+
+bool unpack_heightmap(const std::vector<int64_t> &packed, int16_t out[256]) {
+  constexpr size_t bits = 9, entries = 256, mask = 0x1ff;
+  constexpr size_t perLong = 64 / bits;
+  constexpr int16_t offset = constants::min_y - 1;
+
+  // Chunks from 1.16 onward waste the top 4 bits of each long rather than let
+  // an entry straddle a boundary.
+  if (packed.size() == (entries + perLong - 1) / perLong) {
+    for (size_t i = 0; i < entries; i++) {
+      const uint64_t word = uint64_t(packed[i / perLong]);
+
+      out[i] = int16_t(((word >> ((i % perLong) * bits)) & mask) + offset);
+    }
+
+    return true;
+  }
+
+  if (packed.size() == entries * bits / 64) {
+    for (size_t i = 0; i < entries; i++) {
+      const size_t bit = i * bits, word = bit / 64, shift = bit % 64;
+
+      uint64_t value = uint64_t(packed[word]) >> shift;
+
+      if (shift + bits > 64)
+        value |= uint64_t(packed[word + 1]) << (64 - shift);
+
+      out[i] = int16_t((value & mask) + offset);
+    }
+
+    return true;
+  }
+
+  return false;
+}
+
+namespace {
+
+// Read the heightmaps of every chunk of one region file into the field.
+void loadRegion(const fs::path &file, int32_t regionX, int32_t regionZ,
+                Field &field) {
+  FILE *handle = fopen(file.string().c_str(), "rb");
+
+  if (!handle)
+    return;
+
+  uint8_t header[REGION_HEADER_SIZE];
+
+  if (fread(header, sizeof(uint8_t), REGION_HEADER_SIZE, handle) !=
+      REGION_HEADER_SIZE) {
+    logger::error("Region header too short in `{}`", file.string());
+    fclose(handle);
+    return;
+  }
+
+  std::vector<uint8_t> buffer(DECOMPRESSED_BUFFER);
+
+  for (uint16_t chunk = 0; chunk < REGIONSIZE * REGIONSIZE; chunk++) {
+    const int32_t chunkX = (regionX << 5) + (chunk & 0x1f);
+    const int32_t chunkZ = (regionZ << 5) + (chunk >> 5);
+
+    // Skip a chunk that lies wholly outside the field
+    if (!field.contains(chunkX << 4, chunkZ << 4) &&
+        !field.contains((chunkX << 4) + 15, (chunkZ << 4) + 15))
+      continue;
+
+    const uint32_t offset =
+        (translate<uint32_t>(header + chunk * 4) >> 8) * 4096;
+    uint64_t length;
+
+    if (!offset ||
+        !Terrain::decompressChunk(offset, handle, buffer.data(), &length, file))
+      continue;
+
+    nbt::NBT data;
+
+    if (!nbt::parse(buffer.data(), length, data) ||
+        !data.contains("Heightmaps"))
+      continue;
+
+    const nbt::NBT &maps = data["Heightmaps"];
+
+    if (!maps.contains("MOTION_BLOCKING"))
+      continue;
+
+    int16_t heights[256];
+
+    if (!unpack_heightmap(
+            *maps["MOTION_BLOCKING"].get<const nbt::NBT::tag_long_array_t *>(),
+            heights))
+      continue;
+
+    for (uint8_t z = 0; z < 16; z++)
+      for (uint8_t x = 0; x < 16; x++) {
+        const int32_t worldX = (chunkX << 4) + x, worldZ = (chunkZ << 4) + z;
+
+        if (field.contains(worldX, worldZ))
+          field.terrain[field.index(worldX, worldZ)] = heights[z * 16 + x];
+      }
+  }
+
+  fclose(handle);
+}
+
+} // namespace
+
+Field load(const fs::path &regionDir, int32_t minX, int32_t minZ,
+           uint32_t sizeX, uint32_t sizeZ) {
+  Field field;
+  field.resize(minX, minZ, sizeX, sizeZ);
+
+  if (!fs::exists(regionDir))
+    return field;
+
+  for (int32_t regionZ = REGION(minZ); regionZ <= REGION(minZ + int32_t(sizeZ) - 1);
+       regionZ++)
+    for (int32_t regionX = REGION(minX);
+         regionX <= REGION(minX + int32_t(sizeX) - 1); regionX++) {
+      const fs::path file =
+          regionDir / fmt::format("r.{}.{}.mca", regionX, regionZ);
+
+      if (fs::exists(file))
+        loadRegion(file, regionX, regionZ, field);
+    }
+
+  return field;
 }
 
 void sweep(Field &field, const Angles &angles) {

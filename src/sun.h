@@ -2,6 +2,7 @@
 
 #include "./helper.h"
 #include <cstdint>
+#include <filesystem>
 #include <map.hpp>
 #include <vector>
 
@@ -60,7 +61,20 @@ struct Field {
   bool lit(int32_t x, int32_t z, int32_t y) const;
 };
 
+// Unpack a MOTION_BLOCKING heightmap into 256 world Y values, one for each
+// column of a chunk, ordered z-major. Returns false if the array is unusable.
+bool unpack_heightmap(const std::vector<int64_t> &packed, int16_t out[256]);
+
+// How far a shadow can reach, in blocks, for a world of the given height
+// range. Clamped, so that a sun near the horizon cannot stall a render.
+int32_t margin(const Angles &, int32_t heightRange);
+
 void sweep(Field &, const Angles &);
+
+// Build a height field over the given world-space area by reading the
+// MOTION_BLOCKING heightmap of every chunk it covers.
+Field load(const std::filesystem::path &regionDir, int32_t minX, int32_t minZ,
+           uint32_t sizeX, uint32_t sizeZ);
 
 } // namespace sun
 } // namespace mcmap

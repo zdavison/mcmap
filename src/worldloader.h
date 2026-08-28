@@ -9,6 +9,10 @@
 
 namespace Terrain {
 
+bool decompressChunk(const uint32_t offset, FILE *regionHandle,
+                     uint8_t *chunkBuffer, uint64_t *length,
+                     const std::filesystem::path &filename);
+
 struct Data {
   using Chunk = mcmap::Chunk;
   using ChunkCoordinates = mcmap::Chunk::coordinates;
