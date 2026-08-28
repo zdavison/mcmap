@@ -36,7 +36,8 @@ struct WorldOptions {
   bool hideWater, hideBeacons, shading, lighting;
   /** Light the scene from one direction and cast shadows. @default false */
   bool sun;
-  /** Degrees. 0 is north, and the angle grows clockwise. @default 0 @example 135 */
+  /** Degrees. 0 is north, and the angle grows clockwise. @default 0 @example
+   * 135 */
   float sun_azimuth;
   /** Degrees, -90 to 90. At or below 0 means night. @default 0 @example 25 */
   float sun_elevation;

@@ -61,7 +61,6 @@ int render(const Settings::WorldOptions &options, const Colors::Palette &colors,
     const int32_t reach =
         mcmap::sun::margin(sun_angles, mcmap::sun::range(sun_field));
 
-
     const uint64_t columns = uint64_t(options.boundaries.sizeX() + 2 * reach) *
                              uint64_t(options.boundaries.sizeZ() + 2 * reach);
 

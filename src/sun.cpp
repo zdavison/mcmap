@@ -1,10 +1,10 @@
 #include "./sun.h"
 #include "./chunk.h"
 #include "./worldloader.h"
-#include <nbt/parser.hpp>
-#include <translator.hpp>
 #include <algorithm>
 #include <cmath>
+#include <nbt/parser.hpp>
+#include <translator.hpp>
 
 namespace mcmap {
 namespace sun {
@@ -301,8 +301,8 @@ void sweep(Field &field, const Angles &angles) {
     ray.swap(next);
 
     for (uint32_t n = 0; n < minorSize; n++) {
-      const size_t at = alongX ? size_t(n) * field.sizeX + m
-                               : size_t(m) * field.sizeX + n;
+      const size_t at =
+          alongX ? size_t(n) * field.sizeX + m : size_t(m) * field.sizeX + n;
 
       field.horizon[at] = int16_t(std::max(
           float(constants::min_y), std::min(float(constants::max_y), ray[n])));

@@ -21,17 +21,15 @@ void shadeFace(Colors::Color &face, int undo, float direct, float mask,
 
   int channel[3];
   for (int c = 0; c < 3; c++)
-    channel[c] =
-        undo + int((base + mcmap::constants::sun_warm[c] * sunTerm +
-                    mcmap::constants::sun_torch[c] * emitTerm +
-                    mcmap::constants::sun_cool[c] * ambient) *
-                   weight);
+    channel[c] = undo + int((base + mcmap::constants::sun_warm[c] * sunTerm +
+                             mcmap::constants::sun_torch[c] * emitTerm +
+                             mcmap::constants::sun_cool[c] * ambient) *
+                            weight);
 
   face.modColor(channel[0], channel[1], channel[2]);
 }
 
 } // namespace
-
 
 Terrain::Data::ChunkCoordinates sum(Terrain::Data::ChunkCoordinates lhs,
                                     Terrain::Data::ChunkCoordinates rhs) {
@@ -733,7 +731,7 @@ inline void IsometricCanvas::renderBlock(const Colors::Block *color, uint32_t x,
 }
 
 void IsometricCanvas::setSun(const mcmap::sun::Angles &angles,
-                            const mcmap::sun::Field *field) {
+                             const mcmap::sun::Field *field) {
   sun = true;
   sunFaces = mcmap::sun::faces(angles, map.orientation);
   sunField = field;
@@ -768,9 +766,9 @@ void IsometricCanvas::neighbourLights(uint8_t &top, uint8_t &left,
 
   top = top_section->light_at(
       orientedX, (y + mcmap::constants::terrain_height + 1) % 16, orientedZ);
-  left = left_section_it->light_at(
-      left_coords.x, (y + mcmap::constants::terrain_height) % 16,
-      left_coords.z);
+  left = left_section_it->light_at(left_coords.x,
+                                   (y + mcmap::constants::terrain_height) % 16,
+                                   left_coords.z);
   right = right_section_it->light_at(
       right_coords.x, (y + mcmap::constants::terrain_height) % 16,
       right_coords.z);

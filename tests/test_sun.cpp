@@ -1,13 +1,13 @@
 #include "../src/sun.h"
-#include <gtest/gtest.h>
-#include <set>
+#include "./samples.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fmt/format.h>
 #include <fstream>
+#include <gtest/gtest.h>
+#include <set>
 #include <zlib.h>
-#include "./samples.h"
 
 using mcmap::sun::Angles;
 using mcmap::sun::Field;
