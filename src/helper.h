@@ -36,6 +36,9 @@ const uint16_t terrain_height = max_y - min_y + 1;
 const int8_t color_offset_left = -27;
 const int8_t color_offset_right = -17;
 
+const float sun_ambient = 0.35f;
+const size_t sun_bands = 4;
+
 const int8_t lighting_dark = -75;
 const int8_t lighting_bright = 100;
 const int8_t lighting_delta = (lighting_bright - lighting_dark) >> 4;
