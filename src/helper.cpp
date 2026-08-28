@@ -29,6 +29,29 @@ bool isNumeric(const char *str) {
   return true;
 }
 
+bool isDecimal(const char *str) {
+  if (*str == '-')
+    ++str;
+
+  bool digit = false, point = false;
+
+  for (; *str != '\0'; ++str) {
+    if (*str == '.') {
+      if (point)
+        return false;
+      point = true;
+      continue;
+    }
+
+    if (*str < '0' || *str > '9')
+      return false;
+
+    digit = true;
+  }
+
+  return digit;
+}
+
 size_t memory_capacity(size_t limit, size_t element_size, size_t elements,
                        size_t threads) {
   // Reserve 60K for variables and stuff

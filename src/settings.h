@@ -34,6 +34,12 @@ struct WorldOptions {
   // Image settings
   uint16_t padding;
   bool hideWater, hideBeacons, shading, lighting;
+  /** Light the scene from one direction and cast shadows. @default false */
+  bool sun;
+  /** Degrees. 0 is north, and the angle grows clockwise. @default 0 @example 135 */
+  float sun_azimuth;
+  /** Degrees, -90 to 90. At or below 0 means night. @default 0 @example 25 */
+  float sun_elevation;
   size_t tile_size; // 0 means no tiling
 
   // Marker storage
@@ -52,7 +58,8 @@ struct WorldOptions {
     boundaries.minY = mcmap::constants::min_y;
     boundaries.maxY = mcmap::constants::max_y;
 
-    hideWater = hideBeacons = shading = lighting = false;
+    hideWater = hideBeacons = shading = lighting = sun = false;
+    sun_azimuth = sun_elevation = 0.f;
     padding = PADDING_DEFAULT;
     tile_size = TILE_SIZE_DEFAULT;
 

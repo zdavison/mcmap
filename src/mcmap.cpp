@@ -83,6 +83,9 @@ int render(const Settings::WorldOptions &options, const Colors::Palette &colors,
       // Draw the terrain fragment
       canvas.shading = options.shading;
       canvas.lighting = options.lighting;
+
+      if (options.sun)
+        canvas.setSun({options.sun_azimuth, options.sun_elevation}, nullptr);
       canvas.setMarkers(options.totalMarkers, options.markers);
       canvas.renderTerrain(world);
 

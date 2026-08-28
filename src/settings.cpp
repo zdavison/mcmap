@@ -16,6 +16,9 @@ void Settings::to_json(json &j, const Settings::WorldOptions &o) {
   j["hideBeacons"] = o.hideBeacons;
   j["shading"] = o.shading;
   j["lighting"] = o.lighting;
+  j["sun"] = o.sun;
+  j["sunAzimuth"] = o.sun_azimuth;
+  j["sunElevation"] = o.sun_elevation;
 
   j["memory"] = o.mem_limit;
   j["tile"] = o.tile_size;

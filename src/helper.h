@@ -38,6 +38,12 @@ const int8_t color_offset_right = -17;
 
 const float sun_ambient = 0.35f;
 const size_t sun_bands = 4;
+const int16_t sun_range = 110;
+
+// R, G, B offsets at full strength of each light term.
+const int8_t sun_warm[3] = {18, 6, -12};
+const int8_t sun_cool[3] = {-10, -2, 14};
+const int8_t sun_torch[3] = {30, 8, -22};
 
 const int8_t lighting_dark = -75;
 const int8_t lighting_bright = 100;
@@ -58,6 +64,7 @@ const std::string cache_name = "mcmap_cache";
 
 uint8_t clamp(int32_t val);
 bool isNumeric(const char *str);
+bool isDecimal(const char *str);
 
 uint32_t _ntohl(uint8_t *val);
 
