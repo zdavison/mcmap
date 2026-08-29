@@ -43,6 +43,44 @@ int render(const Settings::WorldOptions &options, const Colors::Palette &colors,
 
   std::vector<Canvas> fragments(fragment_coordinates.size());
 
+  // The sun map spans the whole render plus the reach of a shadow, so that a
+  // shadow never stops at a fragment seam. Every fragment reads it, and none
+  // writes to it.
+  const mcmap::sun::Angles sun_angles = {options.sun_azimuth,
+                                         options.sun_elevation};
+  mcmap::sun::Field sun_field;
+
+  if (options.sun) {
+    // Size the margin to the terrain, not to the world. A world 384 blocks
+    // tall would otherwise pull in a ring of chunks that hold nothing tall
+    // enough to cast a shadow that far.
+    sun_field = mcmap::sun::load(
+        options.regionDir(), options.boundaries.minX, options.boundaries.minZ,
+        options.boundaries.sizeX(), options.boundaries.sizeZ());
+
+    const int32_t reach =
+        mcmap::sun::margin(sun_angles, mcmap::sun::range(sun_field));
+
+    const uint64_t columns = uint64_t(options.boundaries.sizeX() + 2 * reach) *
+                             uint64_t(options.boundaries.sizeZ() + 2 * reach);
+
+    if (columns * 4 > options.mem_limit / 8) {
+      logger::warn("Sun map for this render would need {}MB; casting no "
+                   "shadows. Narrow the render or raise -mb.",
+                   columns * 4 / (1024 * 1024));
+      sun_field = mcmap::sun::Field();
+    } else {
+      if (reach)
+        sun_field = mcmap::sun::load(options.regionDir(),
+                                     options.boundaries.minX - reach,
+                                     options.boundaries.minZ - reach,
+                                     options.boundaries.sizeX() + 2 * reach,
+                                     options.boundaries.sizeZ() + 2 * reach);
+
+      mcmap::sun::sweep(sun_field, sun_angles);
+    }
+  }
+
   Progress::Status s =
       Progress::Status(fragment_coordinates.size(), cb, Progress::RENDERING);
 
@@ -83,6 +121,9 @@ int render(const Settings::WorldOptions &options, const Colors::Palette &colors,
       // Draw the terrain fragment
       canvas.shading = options.shading;
       canvas.lighting = options.lighting;
+
+      if (options.sun)
+        canvas.setSun(sun_angles, &sun_field);
       canvas.setMarkers(options.totalMarkers, options.markers);
       canvas.renderTerrain(world);
 

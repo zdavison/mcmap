@@ -67,6 +67,19 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
       opts->shading = true;
     } else if (strcmp(option, "-lighting") == 0) {
       opts->lighting = true;
+    } else if (strcmp(option, "-sun") == 0) {
+      if (!MOREARGS(2) || !isDecimal(POLLARG(1)) || !isDecimal(POLLARG(2))) {
+        logger::error("{} needs two numeric arguments: azimuth elevation",
+                      option);
+        return false;
+      }
+      opts->sun = true;
+      opts->sun_azimuth = atof(NEXTARG);
+      opts->sun_elevation = atof(NEXTARG);
+      if (opts->sun_elevation < -90.f || opts->sun_elevation > 90.f) {
+        logger::error("{} elevation must lie between -90 and 90", option);
+        return false;
+      }
     } else if (strcmp(option, "-nether") == 0) {
       opts->dim = Dimension("the_nether");
     } else if (strcmp(option, "-end") == 0) {
