@@ -31,9 +31,15 @@ float dot(const Chunk::coordinates &normal, const Direction &s) {
 // outside the buffer sees open sky.
 float sample(const std::vector<float> &buffer, float position) {
   const float low = std::floor(position);
+
+  // Guard before the cast, not after: converting a negative float to an
+  // unsigned type is undefined, even when the result goes unused.
+  if (low < 0.f)
+    return float(constants::min_y);
+
   const size_t index = size_t(low);
 
-  if (low < 0.f || index + 1 >= buffer.size())
+  if (index + 1 >= buffer.size())
     return float(constants::min_y);
 
   const float weight = position - low;
