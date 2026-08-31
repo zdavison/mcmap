@@ -1,5 +1,10 @@
 #include "../src/heightmap.h"
+#include "./samples.h"
+#include <filesystem>
+#include <fmt/format.h>
+#include <fstream>
 #include <gtest/gtest.h>
+#include <zlib.h>
 
 using mcmap::heightmap::Field;
 
@@ -87,4 +92,80 @@ TEST(TestHeightmapField, KnowsWhatItCovers) {
   EXPECT_TRUE(f.contains(7, 7));
   EXPECT_FALSE(f.contains(8, 0));
   EXPECT_FALSE(f.contains(0, -9));
+}
+
+namespace {
+
+void writeBigEndian(std::ofstream &out, uint32_t value, size_t bytes) {
+  for (size_t i = bytes; i-- > 0;)
+    out.put(char((value >> (i * 8)) & 0xff));
+}
+
+// Write a region file holding the sample chunk at one chunk position.
+std::filesystem::path writeRegion(const std::string &name, int32_t chunkX,
+                                  int32_t chunkZ) {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / ("mcmap_heightmap_" + name);
+  std::filesystem::create_directories(dir);
+
+  uLongf compressedSize = compressBound(chunk_nbt_len);
+  std::vector<uint8_t> compressed(compressedSize);
+  compress(compressed.data(), &compressedSize, chunk_nbt, chunk_nbt_len);
+
+  const std::filesystem::path file =
+      dir / fmt::format("r.{}.{}.mca", chunkX >> 5, chunkZ >> 5);
+  std::ofstream out(file, std::ios::binary);
+
+  const uint16_t slot = ((chunkZ & 0x1f) << 5) + (chunkX & 0x1f);
+
+  for (uint16_t i = 0; i < REGIONSIZE * REGIONSIZE; i++)
+    writeBigEndian(out, i == slot ? (2 << 8) | 1 : 0, 4);
+
+  for (uint16_t i = 0; i < REGIONSIZE * REGIONSIZE; i++)
+    writeBigEndian(out, 0, 4);
+
+  writeBigEndian(out, uint32_t(compressedSize) + 1, 4);
+  out.put(char(2)); // zlib
+  out.write((const char *)compressed.data(), compressedSize);
+
+  return dir;
+}
+
+size_t filled(const Field &f) {
+  size_t count = 0;
+
+  for (const int16_t column : f.terrain)
+    if (column >= mcmap::constants::min_y)
+      count++;
+
+  return count;
+}
+
+} // namespace
+
+TEST(TestHeightmapLoad, ReadsEveryColumnOfAChunkAtTheOrigin) {
+  const auto dir = writeRegion("origin", 0, 0);
+
+  EXPECT_EQ(filled(mcmap::heightmap::load(dir, 0, 0, 16, 16)), 256u);
+}
+
+// A region file covers 512 blocks, so a block coordinate needs two shifts to
+// reach a region index. Getting that wrong finds no file at all.
+TEST(TestHeightmapLoad, FindsAChunkFarFromTheOrigin) {
+  const auto dir = writeRegion("far", 100, 100);
+
+  EXPECT_EQ(filled(mcmap::heightmap::load(dir, 1600, 1600, 16, 16)), 256u);
+}
+
+TEST(TestHeightmapLoad, LeavesColumnsOutsideAnyChunkEmpty) {
+  const auto dir = writeRegion("gap", 0, 0);
+
+  EXPECT_EQ(filled(mcmap::heightmap::load(dir, 64, 64, 16, 16)), 0u);
+}
+
+TEST(TestHeightmapLoad, ReturnsAnEmptyFieldForAMissingDirectory) {
+  const Field f =
+      mcmap::heightmap::load("/nonexistent/mcmap/regions", 0, 0, 16, 16);
+
+  EXPECT_EQ(filled(f), 0u);
 }

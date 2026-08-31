@@ -1,4 +1,9 @@
 #include "./heightmap.h"
+#include "./worldloader.h"
+#include <fmt/format.h>
+#include <nbt/nbt.hpp>
+#include <nbt/parser.hpp>
+#include <translator.hpp>
 
 namespace mcmap {
 namespace heightmap {
@@ -55,6 +60,107 @@ bool unpack(const std::vector<int64_t> &packed, int16_t out[256],
   }
 
   return false;
+}
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// Read the heightmaps of every chunk of one region file into the field.
+void readRegion(Field &field, const fs::path &file, int32_t regionX,
+                int32_t regionZ) {
+  FILE *handle = fopen(file.string().c_str(), "rb");
+
+  if (!handle)
+    return;
+
+  uint8_t header[REGIONSIZE * REGIONSIZE * 4];
+
+  if (fread(header, sizeof(header), 1, handle) != 1) {
+    fclose(handle);
+    return;
+  }
+
+  std::vector<uint8_t> buffer(1024 * 1024);
+
+  for (uint16_t chunk = 0; chunk < REGIONSIZE * REGIONSIZE; chunk++) {
+    const int32_t chunkX = (regionX << 5) + (chunk & 0x1f);
+    const int32_t chunkZ = (regionZ << 5) + (chunk >> 5);
+
+    // Skip a chunk that lies wholly outside the field
+    if ((chunkX << 4) + 15 < field.minX || (chunkZ << 4) + 15 < field.minZ ||
+        chunkX << 4 >= field.minX + int32_t(field.sizeX) ||
+        chunkZ << 4 >= field.minZ + int32_t(field.sizeZ))
+      continue;
+
+    const uint32_t offset =
+        (translate<uint32_t>(header + chunk * 4) >> 8) * 4096;
+    uint64_t length;
+
+    if (!offset ||
+        !Terrain::decompressChunk(offset, handle, buffer.data(), &length, file))
+      continue;
+
+    nbt::NBT data;
+
+    if (!nbt::parse(buffer.data(), length, data) ||
+        !data.contains("DataVersion"))
+      continue;
+
+    // 1.18 moved the chunk tags out of Level, and dropped the world floor
+    // from 0 to -64 at the same time.
+    const bool modern = data["DataVersion"].get<int>() >= 2844;
+    const nbt::NBT &root = modern ? data : data["Level"];
+
+    if (!root.contains("Heightmaps"))
+      continue;
+
+    const nbt::NBT &maps = root["Heightmaps"];
+
+    if (!maps.contains("MOTION_BLOCKING"))
+      continue;
+
+    int16_t heights[256];
+
+    if (!unpack(
+            *maps["MOTION_BLOCKING"].get<const nbt::NBT::tag_long_array_t *>(),
+            heights, modern ? constants::min_y : 0))
+      continue;
+
+    for (uint8_t z = 0; z < 16; z++)
+      for (uint8_t x = 0; x < 16; x++) {
+        const int32_t worldX = (chunkX << 4) + x, worldZ = (chunkZ << 4) + z;
+
+        if (field.contains(worldX, worldZ))
+          field.terrain[field.index(worldX, worldZ)] = heights[z * 16 + x];
+      }
+  }
+
+  fclose(handle);
+}
+
+} // namespace
+
+Field load(const fs::path &regionDir, int32_t minX, int32_t minZ,
+           uint32_t sizeX, uint32_t sizeZ) {
+  Field field;
+  field.resize(minX, minZ, sizeX, sizeZ);
+
+  if (!fs::exists(regionDir))
+    return field;
+
+  // REGION takes chunk coordinates, so a block coordinate needs CHUNK first
+  const int32_t firstX = REGION(CHUNK(minX)), firstZ = REGION(CHUNK(minZ));
+  const int32_t lastX = REGION(CHUNK(minX + int32_t(sizeX) - 1));
+  const int32_t lastZ = REGION(CHUNK(minZ + int32_t(sizeZ) - 1));
+
+  for (int32_t regionZ = firstZ; regionZ <= lastZ; regionZ++)
+    for (int32_t regionX = firstX; regionX <= lastX; regionX++)
+      readRegion(field,
+                 regionDir / fmt::format("r.{}.{}.mca", regionX, regionZ),
+                 regionX, regionZ);
+
+  return field;
 }
 
 } // namespace heightmap

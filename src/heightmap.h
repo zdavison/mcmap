@@ -32,5 +32,10 @@ struct Field {
 bool unpack(const std::vector<int64_t> &packed, int16_t out[256],
             int16_t floor = constants::min_y);
 
+// Build a height field over the given world-space area by reading the
+// MOTION_BLOCKING heightmap of every chunk it covers.
+Field load(const std::filesystem::path &regionDir, int32_t minX, int32_t minZ,
+           uint32_t sizeX, uint32_t sizeZ);
+
 } // namespace heightmap
 } // namespace mcmap
