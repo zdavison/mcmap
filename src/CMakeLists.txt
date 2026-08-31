@@ -14,6 +14,7 @@ SET(SOURCES ${SOURCES}
     canvas.cpp
     chunk.cpp
     colors.cpp
+    heightmap.cpp
     helper.cpp
     mcmap.cpp
     png.cpp
