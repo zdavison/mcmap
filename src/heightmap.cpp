@@ -27,7 +27,7 @@ bool unpack(const std::vector<int64_t> &packed, int16_t out[256],
   constexpr size_t perLong = 64 / bits;
   const int16_t offset = floor - 1;
 
-  // Chunks from 1.16 onward waste the top 4 bits of each long rather than let
+  // Chunks from 1.16 onward waste the top bit of each long rather than let
   // an entry straddle a boundary.
   if (packed.size() == (entries + perLong - 1) / perLong) {
     for (size_t i = 0; i < entries; i++) {

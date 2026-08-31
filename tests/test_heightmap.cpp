@@ -4,7 +4,7 @@
 using mcmap::heightmap::Field;
 
 // The chunk NBT stores MOTION_BLOCKING as 256 entries of 9 bits, packed into
-// a long array. Chunks from 1.16 onward waste the top 4 bits of each long
+// a long array. Chunks from 1.16 onward waste the top bit of each long
 // rather than let an entry straddle a boundary.
 TEST(TestHeightmapUnpack, ReadsEntriesFromNonStraddlingLongs) {
   std::vector<int64_t> packed(37, 0);
