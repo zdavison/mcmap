@@ -81,7 +81,7 @@ void readRegion(Field &field, const fs::path &file, int32_t regionX,
     return;
   }
 
-  std::vector<uint8_t> buffer(1024 * 1024);
+  std::vector<uint8_t> buffer(DECOMPRESSED_BUFFER);
 
   for (uint16_t chunk = 0; chunk < REGIONSIZE * REGIONSIZE; chunk++) {
     const int32_t chunkX = (regionX << 5) + (chunk & 0x1f);
@@ -107,9 +107,23 @@ void readRegion(Field &field, const fs::path &file, int32_t regionX,
         !data.contains("DataVersion"))
       continue;
 
+    const nbt::NBT &dataVersion = data["DataVersion"];
+
+    switch (dataVersion.get_type()) {
+    case nbt::tag_type::tag_byte:
+    case nbt::tag_type::tag_short:
+    case nbt::tag_type::tag_int:
+    case nbt::tag_type::tag_long:
+    case nbt::tag_type::tag_float:
+    case nbt::tag_type::tag_double:
+      break;
+    default:
+      continue;
+    }
+
     // 1.18 moved the chunk tags out of Level, and dropped the world floor
     // from 0 to -64 at the same time.
-    const bool modern = data["DataVersion"].get<int>() >= 2844;
+    const bool modern = dataVersion.get<int>() >= 2844;
     const nbt::NBT &root = modern ? data : data["Level"];
 
     if (!root.contains("Heightmaps"))
@@ -120,11 +134,15 @@ void readRegion(Field &field, const fs::path &file, int32_t regionX,
     if (!maps.contains("MOTION_BLOCKING"))
       continue;
 
+    const nbt::NBT::tag_long_array_t *packed =
+        maps["MOTION_BLOCKING"].get<const nbt::NBT::tag_long_array_t *>();
+
+    if (!packed)
+      continue;
+
     int16_t heights[256];
 
-    if (!unpack(
-            *maps["MOTION_BLOCKING"].get<const nbt::NBT::tag_long_array_t *>(),
-            heights, modern ? constants::min_y : 0))
+    if (!unpack(*packed, heights, modern ? constants::min_y : 0))
       continue;
 
     for (uint8_t z = 0; z < 16; z++)

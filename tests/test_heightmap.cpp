@@ -101,16 +101,17 @@ void writeBigEndian(std::ofstream &out, uint32_t value, size_t bytes) {
     out.put(char((value >> (i * 8)) & 0xff));
 }
 
-// Write a region file holding the sample chunk at one chunk position.
-std::filesystem::path writeRegion(const std::string &name, int32_t chunkX,
-                                  int32_t chunkZ) {
+// Write a region file holding one chunk's raw NBT at one chunk position.
+std::filesystem::path writeRegionWithNBT(const std::string &name,
+                                         int32_t chunkX, int32_t chunkZ,
+                                         const uint8_t *nbt, size_t nbtLen) {
   const std::filesystem::path dir =
       std::filesystem::temp_directory_path() / ("mcmap_heightmap_" + name);
   std::filesystem::create_directories(dir);
 
-  uLongf compressedSize = compressBound(chunk_nbt_len);
+  uLongf compressedSize = compressBound(uLong(nbtLen));
   std::vector<uint8_t> compressed(compressedSize);
-  compress(compressed.data(), &compressedSize, chunk_nbt, chunk_nbt_len);
+  compress(compressed.data(), &compressedSize, nbt, uLong(nbtLen));
 
   const std::filesystem::path file =
       dir / fmt::format("r.{}.{}.mca", chunkX >> 5, chunkZ >> 5);
@@ -129,6 +130,61 @@ std::filesystem::path writeRegion(const std::string &name, int32_t chunkX,
   out.write((const char *)compressed.data(), compressedSize);
 
   return dir;
+}
+
+// Write a region file holding the sample chunk at one chunk position.
+std::filesystem::path writeRegion(const std::string &name, int32_t chunkX,
+                                  int32_t chunkZ) {
+  return writeRegionWithNBT(name, chunkX, chunkZ, chunk_nbt, chunk_nbt_len);
+}
+
+void appendBigEndian(std::vector<uint8_t> &out, uint32_t value, size_t bytes) {
+  for (size_t i = bytes; i-- > 0;)
+    out.push_back(uint8_t((value >> (i * 8)) & 0xff));
+}
+
+void appendTagHeader(std::vector<uint8_t> &out, uint8_t tagId,
+                     const std::string &name) {
+  out.push_back(tagId);
+  appendBigEndian(out, uint32_t(name.size()), 2);
+  out.insert(out.end(), name.begin(), name.end());
+}
+
+// A minimal chunk whose MOTION_BLOCKING tag is a TAG_Int rather than the
+// TAG_Long_Array real chunks use, to exercise the wrong-type guard.
+std::vector<uint8_t> chunkWithWrongTypedMotionBlocking() {
+  std::vector<uint8_t> nbt;
+
+  appendTagHeader(nbt, 0x0a, ""); // root TAG_Compound
+
+  appendTagHeader(nbt, 0x03, "DataVersion"); // TAG_Int
+  appendBigEndian(nbt, 2844, 4);
+
+  appendTagHeader(nbt, 0x0a, "Heightmaps"); // TAG_Compound
+
+  appendTagHeader(nbt, 0x03, "MOTION_BLOCKING"); // TAG_Int, not Long_Array
+  appendBigEndian(nbt, 0, 4);
+
+  nbt.push_back(0x00); // TAG_End of Heightmaps
+  nbt.push_back(0x00); // TAG_End of root
+
+  return nbt;
+}
+
+// A minimal chunk whose DataVersion is a TAG_String rather than an
+// arithmetic tag, to exercise the wrong-type guard before get<int>() runs.
+std::vector<uint8_t> chunkWithWrongTypedDataVersion() {
+  std::vector<uint8_t> nbt;
+
+  appendTagHeader(nbt, 0x0a, ""); // root TAG_Compound
+
+  appendTagHeader(nbt, 0x08, "DataVersion"); // TAG_String, not arithmetic
+  appendBigEndian(nbt, 3, 2);
+  nbt.insert(nbt.end(), {'b', 'a', 'd'});
+
+  nbt.push_back(0x00); // TAG_End of root
+
+  return nbt;
 }
 
 size_t filled(const Field &f) {
@@ -168,4 +224,19 @@ TEST(TestHeightmapLoad, ReturnsAnEmptyFieldForAMissingDirectory) {
       mcmap::heightmap::load("/nonexistent/mcmap/regions", 0, 0, 16, 16);
 
   EXPECT_EQ(filled(f), 0u);
+}
+
+TEST(TestHeightmapLoad, SkipsAChunkWhoseMotionBlockingIsTheWrongType) {
+  const std::vector<uint8_t> nbt = chunkWithWrongTypedMotionBlocking();
+  const auto dir = writeRegionWithNBT("badtype", 0, 0, nbt.data(), nbt.size());
+
+  EXPECT_EQ(filled(mcmap::heightmap::load(dir, 0, 0, 16, 16)), 0u);
+}
+
+TEST(TestHeightmapLoad, SkipsAChunkWhoseDataVersionIsTheWrongType) {
+  const std::vector<uint8_t> nbt = chunkWithWrongTypedDataVersion();
+  const auto dir =
+      writeRegionWithNBT("badversion", 0, 0, nbt.data(), nbt.size());
+
+  EXPECT_EQ(filled(mcmap::heightmap::load(dir, 0, 0, 16, 16)), 0u);
 }
