@@ -114,6 +114,12 @@ struct Color {
     B = clamp(B + mod);
   }
 
+  inline void modColor(const int r, const int g, const int b) {
+    R = clamp(R + r);
+    G = clamp(G + g);
+    B = clamp(B + b);
+  }
+
   bool empty() const { return !(R || G || B || ALPHA); }
   bool transparent() const { return !ALPHA; }
   bool opaque() const { return ALPHA == 255; }

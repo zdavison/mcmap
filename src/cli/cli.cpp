@@ -25,6 +25,8 @@ void printHelp(char *binary) {
       "  -heightmap NAME       write the surface height of every block to "
       "NAME\n"
       "                        as a png, and render nothing\n"
+      "  -sun AZ ELEV          light from azimuth AZ and elevation ELEV, in\n"
+      "                        degrees, and cast shadows; adds to -lighting\n"
       "  -mb int (=3500)       use the specified amount of memory (in MB)\n"
       "  -fragment int (=1024) render terrain in tiles of the specified size\n"
       "  -tile int (=0)        if not 0, will create split output of the "

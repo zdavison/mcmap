@@ -4,6 +4,7 @@
 #include "./helper.h"
 #include "./png.h"
 #include "./section.h"
+#include "./sun.h"
 #include "./worldloader.h"
 #include <filesystem>
 #include <map.hpp>
@@ -225,7 +226,12 @@ struct IsometricCanvas : Canvas {
   using Chunk = mcmap::Chunk;
   using marker_array_t = std::array<Colors::Marker, 256>;
 
-  bool shading, lighting, beamColumn;
+  bool shading, lighting, sun, beamColumn;
+
+  // Direct light on each visible face, computed once for the whole canvas.
+  mcmap::sun::Faces sunFaces;
+  // Shared between fragments and read-only during the draw pass.
+  const mcmap::sun::Field *sunField = nullptr;
   size_t rendered;
 
   size_t width, height;
@@ -256,6 +262,10 @@ struct IsometricCanvas : Canvas {
   Beam beams[256];
 
   uint8_t orientedX, orientedZ, y;
+
+  // World coordinates of the column being drawn. The sun map is in world
+  // space, so the shadow test cannot use the oriented coordinates.
+  int32_t blockX, blockZ;
 
   // Section array with an empty section to return when a section is not
   // available
@@ -290,6 +300,9 @@ struct IsometricCanvas : Canvas {
 
   // Empty section with only beams
   void renderBeamSection(const int64_t, const int64_t, const uint8_t);
+
+  void setSun(const mcmap::sun::Angles &, const mcmap::sun::Field *);
+  void neighbourLights(uint8_t &top, uint8_t &left, uint8_t &right) const;
 
   const Colors::Block *nextBlock();
   Chunk::section_array_t::const_iterator section_up();
