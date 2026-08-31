@@ -50,6 +50,7 @@ An experimental GUI is available for Windows and can be downloaded [here](https:
 |`-nobeacons`                  |do not render beacon beams                                                                                |
 |`-shading`                    |toggle shading (brightens blocks depending on height)                                                     |
 |`-lighting`                   |toggle lighting (brightens blocks depending on light)                                                     |
+|`-heightmap NAME`             |write the surface height of every block to `NAME` as a png and render nothing; world space, unclamped     |
 |`-nether`                     |render the nether                                                                                         |
 |`-end`                        |render the end                                                                                            |
 |`-dim[ension] [namespace:]id` |render a dimension by namespaced ID                                                                       |

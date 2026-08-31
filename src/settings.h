@@ -26,6 +26,10 @@ struct WorldOptions {
   // Files to use
   fs::path outFile, colorFile;
 
+  /** When set, write the surface height of every block here and skip the
+   * render. Empty means render as usual. @example "heights.png" */
+  fs::path heightmapFile;
+
   // Map boundaries
   SaveFile save;
   Dimension dim;

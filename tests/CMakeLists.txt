@@ -1,7 +1,7 @@
 FILE(GLOB TESTS *cpp)
 
 IF(GTest_FOUND)
-    ADD_EXECUTABLE(run_tests ${TESTS})
+    ADD_EXECUTABLE(run_tests ${TESTS} ${CMAKE_SOURCE_DIR}/src/cli/parse.cpp)
 
     TARGET_LINK_LIBRARIES(run_tests
         PRIVATE
