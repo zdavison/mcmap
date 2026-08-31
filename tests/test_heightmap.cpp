@@ -256,6 +256,8 @@ TEST(TestHeightmapWrite, RoundTripsThroughThePng) {
 
   ASSERT_TRUE(mcmap::heightmap::write(file, f));
 
+  // The constructor already opens, reads the header, and closes again, so
+  // width/height are populated here without a separate analyse() call.
   PNG::PNGReader in(file);
 
   ASSERT_EQ(in.get_width(), 4u);
@@ -290,4 +292,42 @@ TEST(TestHeightmapWrite, RefusesAnEmptyField) {
 
   EXPECT_FALSE(mcmap::heightmap::write(file, Field()));
   EXPECT_FALSE(std::filesystem::exists(file));
+}
+
+TEST(TestHeightmapWrite, ReplacesAStaleFileAtTheTargetPath) {
+  Field f;
+  f.resize(0, 0, 2, 2);
+  f.terrain[f.index(1, 1)] = 42;
+
+  const auto file = std::filesystem::temp_directory_path() / "stale.png";
+  std::filesystem::remove(file);
+
+  {
+    std::ofstream stale(file);
+    stale << "not a png";
+  }
+
+  ASSERT_TRUE(mcmap::heightmap::write(file, f));
+
+  PNG::PNGReader in(file);
+
+  ASSERT_EQ(in.get_width(), 2u);
+  ASSERT_EQ(in.get_height(), 2u);
+
+  std::vector<uint8_t> row(in.row_size());
+
+  for (uint32_t line = 0; line < in.get_height(); line++)
+    in.getLine(row.data(), row.size());
+
+  EXPECT_EQ(int16_t((row[1 * 4] << 8) + row[1 * 4 + 1] - 1024), 42);
+}
+
+TEST(TestHeightmapWrite, RefusesAMissingDirectory) {
+  Field f;
+  f.resize(0, 0, 2, 2);
+
+  const auto file =
+      std::filesystem::path("/nonexistent/mcmap/heightmap") / "out.png";
+
+  EXPECT_FALSE(mcmap::heightmap::write(file, f));
 }

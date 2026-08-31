@@ -186,6 +186,15 @@ bool write(const fs::path &file, const Field &field) {
   if (!field.sizeX || !field.sizeZ)
     return false;
 
+  // PNGWriter reports no failure of its own (a failed fopen just leaves it
+  // silently inert), so the file's existence at the end is the only signal
+  // we get. Clear any stale file first so that signal means what it says.
+  std::error_code ec;
+  fs::remove(file, ec);
+
+  if (fs::exists(file))
+    return false;
+
   PNG::PNGWriter out(file);
 
   out.set_width(field.sizeX);
