@@ -37,5 +37,10 @@ bool unpack(const std::vector<int64_t> &packed, int16_t out[256],
 Field load(const std::filesystem::path &regionDir, int32_t minX, int32_t minZ,
            uint32_t sizeX, uint32_t sizeZ);
 
+// Write the field as an RGBA PNG, one pixel per block, row-major from the
+// minimum corner. R and G carry the high and low byte of `y + 1024`, B is 255
+// where the column holds a block, and A is always 255.
+bool write(const std::filesystem::path &, const Field &);
+
 } // namespace heightmap
 } // namespace mcmap

@@ -1,4 +1,5 @@
 #include "../src/heightmap.h"
+#include "../src/png.h"
 #include "./samples.h"
 #include <filesystem>
 #include <fmt/format.h>
@@ -239,4 +240,54 @@ TEST(TestHeightmapLoad, SkipsAChunkWhoseDataVersionIsTheWrongType) {
       writeRegionWithNBT("badversion", 0, 0, nbt.data(), nbt.size());
 
   EXPECT_EQ(filled(mcmap::heightmap::load(dir, 0, 0, 16, 16)), 0u);
+}
+
+TEST(TestHeightmapWrite, RoundTripsThroughThePng) {
+  Field f;
+  f.resize(0, 0, 4, 3);
+  f.terrain[f.index(0, 0)] = -64;
+  f.terrain[f.index(1, 0)] = 0;
+  f.terrain[f.index(2, 0)] = 319;
+  f.terrain[f.index(3, 2)] = 71;
+  // (0, 1) keeps the empty sentinel
+
+  const auto file = std::filesystem::temp_directory_path() / "heightmap.png";
+  std::filesystem::remove(file);
+
+  ASSERT_TRUE(mcmap::heightmap::write(file, f));
+
+  PNG::PNGReader in(file);
+
+  ASSERT_EQ(in.get_width(), 4u);
+  ASSERT_EQ(in.get_height(), 3u);
+
+  std::vector<uint8_t> row(in.row_size());
+  std::vector<int16_t> read;
+  std::vector<bool> present;
+
+  for (uint32_t line = 0; line < in.get_height(); line++) {
+    in.getLine(row.data(), row.size());
+
+    for (uint32_t x = 0; x < in.get_width(); x++) {
+      read.push_back(int16_t((row[x * 4] << 8) + row[x * 4 + 1] - 1024));
+      present.push_back(row[x * 4 + 2] == 255);
+      EXPECT_EQ(row[x * 4 + 3], 255);
+    }
+  }
+
+  EXPECT_EQ(read[f.index(0, 0)], -64);
+  EXPECT_EQ(read[f.index(1, 0)], 0);
+  EXPECT_EQ(read[f.index(2, 0)], 319);
+  EXPECT_EQ(read[f.index(3, 2)], 71);
+
+  EXPECT_TRUE(present[f.index(0, 0)]);
+  EXPECT_FALSE(present[f.index(0, 1)]);
+}
+
+TEST(TestHeightmapWrite, RefusesAnEmptyField) {
+  const auto file = std::filesystem::temp_directory_path() / "empty.png";
+  std::filesystem::remove(file);
+
+  EXPECT_FALSE(mcmap::heightmap::write(file, Field()));
+  EXPECT_FALSE(std::filesystem::exists(file));
 }

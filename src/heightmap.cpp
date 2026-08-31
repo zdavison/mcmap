@@ -1,4 +1,5 @@
 #include "./heightmap.h"
+#include "./png.h"
 #include "./worldloader.h"
 #include <fmt/format.h>
 #include <nbt/nbt.hpp>
@@ -179,6 +180,38 @@ Field load(const fs::path &regionDir, int32_t minX, int32_t minZ,
                  regionX, regionZ);
 
   return field;
+}
+
+bool write(const fs::path &file, const Field &field) {
+  if (!field.sizeX || !field.sizeZ)
+    return false;
+
+  PNG::PNGWriter out(file);
+
+  out.set_width(field.sizeX);
+  out.set_height(field.sizeZ);
+  out.set_text({{"Software", "mcmap"},
+                {"Heightmap", fmt::format("{} {} {} {}", field.minX, field.minZ,
+                                          field.sizeX, field.sizeZ)}});
+
+  uint8_t *buffer = out.getBuffer();
+
+  for (uint32_t z = 0; z < field.sizeZ; z++) {
+    for (uint32_t x = 0; x < field.sizeX; x++) {
+      const int16_t y = field.terrain[size_t(z) * field.sizeX + x];
+      const bool solid = y >= constants::min_y;
+      const uint16_t biased = uint16_t((solid ? y : constants::min_y) + 1024);
+
+      buffer[x * 4 + 0] = uint8_t(biased >> 8);
+      buffer[x * 4 + 1] = uint8_t(biased & 0xff);
+      buffer[x * 4 + 2] = solid ? 255 : 0;
+      buffer[x * 4 + 3] = 255;
+    }
+
+    out.writeLine();
+  }
+
+  return fs::exists(file);
 }
 
 } // namespace heightmap
