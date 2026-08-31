@@ -7,6 +7,7 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
 #define NEXTARG argv[++argpos]
 #define POLLARG(x) argv[argpos + (x)]
   int argpos = 0;
+  bool maxYGiven = false, minYGiven = false, orientationGiven = false;
   while (MOREARGS(1)) {
     const char *option = NEXTARG;
     if (strcmp(option, "-from") == 0) {
@@ -45,6 +46,7 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
       const int height = atoi(NEXTARG);
       opts->boundaries.maxY =
           std::min(height, static_cast<int>(mcmap::constants::max_y));
+      maxYGiven = true;
     } else if (strcmp(option, "-min") == 0) {
       if (!MOREARGS(1) || !isNumeric(POLLARG(1))) {
         logger::error("{} needs an integer argument", option);
@@ -53,6 +55,7 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
       const int height = atoi(NEXTARG);
       opts->boundaries.minY =
           std::max(height, static_cast<int>(mcmap::constants::min_y));
+      minYGiven = true;
     } else if (strcmp(option, "-padding") == 0) {
       if (!MOREARGS(1) || !isNumeric(POLLARG(1)) || atoi(POLLARG(1)) < 0) {
         logger::error("{} needs an positive integer argument", option);
@@ -112,12 +115,16 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
           Colors::Marker(x, z, std::string(NEXTARG));
     } else if (strcmp(option, "-nw") == 0) {
       opts->boundaries.orientation = Map::NW;
+      orientationGiven = true;
     } else if (strcmp(option, "-sw") == 0) {
       opts->boundaries.orientation = Map::SW;
+      orientationGiven = true;
     } else if (strcmp(option, "-ne") == 0) {
       opts->boundaries.orientation = Map::NE;
+      orientationGiven = true;
     } else if (strcmp(option, "-se") == 0) {
       opts->boundaries.orientation = Map::SE;
+      orientationGiven = true;
     } else if (strcmp(option, "-mb") == 0) {
       if (!MOREARGS(1) || !isNumeric(POLLARG(1))) {
         logger::error("{} needs an integer", option);
@@ -232,11 +239,11 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
   }
 
   // The heightmap is world space and unclamped, so the flags that shape a
-  // render have no effect on it.
+  // render have no effect on it. Warn on the flag being given, not on the
+  // clamped value: -max 400 clamps to the same maxY as not passing -max at
+  // all, so comparing values would miss it.
   if (!opts->heightmapFile.empty() &&
-      (opts->boundaries.maxY != mcmap::constants::max_y ||
-       opts->boundaries.minY != mcmap::constants::min_y ||
-       opts->boundaries.orientation != Map::NW))
+      (maxYGiven || minYGiven || orientationGiven))
     logger::warn("-heightmap ignores -min, -max and the orientation flags");
 
   return true;

@@ -5,7 +5,10 @@
 #include <filesystem>
 #include <fmt/format.h>
 #include <fstream>
+#include <functional>
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <sstream>
 #include <zlib.h>
 
 using mcmap::heightmap::Field;
@@ -159,6 +162,22 @@ std::filesystem::path makeMinimalWorld(const std::filesystem::path &root) {
   gzclose(level);
 
   return root;
+}
+
+// Run `body`, capturing whatever it logs through spdlog's default logger,
+// and restore the previous default logger afterwards.
+std::string captureLogOutput(const std::function<void()> &body) {
+  const auto previous = spdlog::default_logger();
+
+  std::ostringstream captured;
+  auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(captured);
+  spdlog::set_default_logger(std::make_shared<spdlog::logger>("test", sink));
+
+  body();
+
+  spdlog::set_default_logger(previous);
+
+  return captured.str();
 }
 
 void appendBigEndian(std::vector<uint8_t> &out, uint32_t value, size_t bytes) {
@@ -383,4 +402,46 @@ TEST(TestHeightmapOption, NeedsAnArgument) {
   char *argv[] = {binary, flag};
 
   EXPECT_FALSE(parseArgs(2, argv, &options));
+}
+
+TEST(TestHeightmapOption, WarnsWhenMaxIsGivenWithinRange) {
+  makeMinimalWorld("/tmp/world");
+
+  Settings::WorldOptions options;
+  char binary[] = "mcmap", flag[] = "-heightmap", value[] = "out.png",
+       maxFlag[] = "-max", maxValue[] = "100", world[] = "/tmp/world";
+  char *argv[] = {binary, flag, value, maxFlag, maxValue, world};
+
+  const std::string log =
+      captureLogOutput([&] { ASSERT_TRUE(parseArgs(6, argv, &options)); });
+
+  EXPECT_NE(log.find("-heightmap ignores"), std::string::npos);
+}
+
+TEST(TestHeightmapOption, WarnsWhenMaxClampsToTheDefault) {
+  makeMinimalWorld("/tmp/world");
+
+  Settings::WorldOptions options;
+  char binary[] = "mcmap", flag[] = "-heightmap", value[] = "out.png",
+       maxFlag[] = "-max", maxValue[] = "400", world[] = "/tmp/world";
+  char *argv[] = {binary, flag, value, maxFlag, maxValue, world};
+
+  const std::string log =
+      captureLogOutput([&] { ASSERT_TRUE(parseArgs(6, argv, &options)); });
+
+  EXPECT_NE(log.find("-heightmap ignores"), std::string::npos);
+}
+
+TEST(TestHeightmapOption, DoesNotWarnWithoutTheIgnoredFlags) {
+  makeMinimalWorld("/tmp/world");
+
+  Settings::WorldOptions options;
+  char binary[] = "mcmap", flag[] = "-heightmap", value[] = "out.png",
+       world[] = "/tmp/world";
+  char *argv[] = {binary, flag, value, world};
+
+  const std::string log =
+      captureLogOutput([&] { ASSERT_TRUE(parseArgs(4, argv, &options)); });
+
+  EXPECT_EQ(log.find("-heightmap ignores"), std::string::npos);
 }
