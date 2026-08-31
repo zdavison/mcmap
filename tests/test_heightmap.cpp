@@ -1,3 +1,4 @@
+#include "../src/cli/parse.h"
 #include "../src/heightmap.h"
 #include "../src/png.h"
 #include "./samples.h"
@@ -102,12 +103,10 @@ void writeBigEndian(std::ofstream &out, uint32_t value, size_t bytes) {
     out.put(char((value >> (i * 8)) & 0xff));
 }
 
-// Write a region file holding one chunk's raw NBT at one chunk position.
-std::filesystem::path writeRegionWithNBT(const std::string &name,
-                                         int32_t chunkX, int32_t chunkZ,
-                                         const uint8_t *nbt, size_t nbtLen) {
-  const std::filesystem::path dir =
-      std::filesystem::temp_directory_path() / ("mcmap_heightmap_" + name);
+// Write a region file holding one chunk's raw NBT at one chunk position,
+// directly into the given region directory.
+void writeRegionFileInto(const std::filesystem::path &dir, int32_t chunkX,
+                         int32_t chunkZ, const uint8_t *nbt, size_t nbtLen) {
   std::filesystem::create_directories(dir);
 
   uLongf compressedSize = compressBound(uLong(nbtLen));
@@ -129,6 +128,15 @@ std::filesystem::path writeRegionWithNBT(const std::string &name,
   writeBigEndian(out, uint32_t(compressedSize) + 1, 4);
   out.put(char(2)); // zlib
   out.write((const char *)compressed.data(), compressedSize);
+}
+
+// Write a region file holding one chunk's raw NBT at one chunk position.
+std::filesystem::path writeRegionWithNBT(const std::string &name,
+                                         int32_t chunkX, int32_t chunkZ,
+                                         const uint8_t *nbt, size_t nbtLen) {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / ("mcmap_heightmap_" + name);
+  writeRegionFileInto(dir, chunkX, chunkZ, nbt, nbtLen);
 
   return dir;
 }
@@ -137,6 +145,20 @@ std::filesystem::path writeRegionWithNBT(const std::string &name,
 std::filesystem::path writeRegion(const std::string &name, int32_t chunkX,
                                   int32_t chunkZ) {
   return writeRegionWithNBT(name, chunkX, chunkZ, chunk_nbt, chunk_nbt_len);
+}
+
+// Build a save directory that SaveFile() accepts: a gzipped level.dat and a
+// region file holding one real chunk, so parseArgs's post-parse validation
+// (existing save, non-empty terrain) succeeds.
+std::filesystem::path makeMinimalWorld(const std::filesystem::path &root) {
+  std::filesystem::create_directories(root);
+  writeRegionFileInto(root / "region", 0, 0, chunk_nbt, chunk_nbt_len);
+
+  gzFile level = gzopen((root / "level.dat").string().c_str(), "wb");
+  gzwrite(level, level_nbt, level_nbt_len);
+  gzclose(level);
+
+  return root;
 }
 
 void appendBigEndian(std::vector<uint8_t> &out, uint32_t value, size_t bytes) {
@@ -330,4 +352,35 @@ TEST(TestHeightmapWrite, RefusesAMissingDirectory) {
       std::filesystem::path("/nonexistent/mcmap/heightmap") / "out.png";
 
   EXPECT_FALSE(mcmap::heightmap::write(file, f));
+}
+
+TEST(TestHeightmapOption, TakesAFileName) {
+  makeMinimalWorld("/tmp/world");
+
+  Settings::WorldOptions options;
+  char binary[] = "mcmap", flag[] = "-heightmap", value[] = "out.png",
+       world[] = "/tmp/world";
+  char *argv[] = {binary, flag, value, world};
+
+  ASSERT_TRUE(parseArgs(4, argv, &options));
+  EXPECT_EQ(options.heightmapFile, std::filesystem::path("out.png"));
+}
+
+TEST(TestHeightmapOption, IsEmptyByDefault) {
+  makeMinimalWorld("/tmp/world");
+
+  Settings::WorldOptions options;
+  char binary[] = "mcmap", world[] = "/tmp/world";
+  char *argv[] = {binary, world};
+
+  ASSERT_TRUE(parseArgs(2, argv, &options));
+  EXPECT_TRUE(options.heightmapFile.empty());
+}
+
+TEST(TestHeightmapOption, NeedsAnArgument) {
+  Settings::WorldOptions options;
+  char binary[] = "mcmap", flag[] = "-heightmap";
+  char *argv[] = {binary, flag};
+
+  EXPECT_FALSE(parseArgs(2, argv, &options));
 }

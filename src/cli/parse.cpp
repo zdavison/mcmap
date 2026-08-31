@@ -67,6 +67,12 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
       opts->shading = true;
     } else if (strcmp(option, "-lighting") == 0) {
       opts->lighting = true;
+    } else if (strcmp(option, "-heightmap") == 0) {
+      if (!MOREARGS(1)) {
+        logger::error("{} needs a file name", option);
+        return false;
+      }
+      opts->heightmapFile = NEXTARG;
     } else if (strcmp(option, "-nether") == 0) {
       opts->dim = Dimension("the_nether");
     } else if (strcmp(option, "-end") == 0) {
@@ -224,6 +230,14 @@ bool parseArgs(int argc, char **argv, Settings::WorldOptions *opts) {
       }
     }
   }
+
+  // The heightmap is world space and unclamped, so the flags that shape a
+  // render have no effect on it.
+  if (!opts->heightmapFile.empty() &&
+      (opts->boundaries.maxY != mcmap::constants::max_y ||
+       opts->boundaries.minY != mcmap::constants::min_y ||
+       opts->boundaries.orientation != Map::NW))
+    logger::warn("-heightmap ignores -min, -max and the orientation flags");
 
   return true;
 }

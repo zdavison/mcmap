@@ -3,6 +3,7 @@
 
 #include "./VERSION"
 #include "./canvas.h"
+#include "./heightmap.h"
 #include "./settings.h"
 #ifdef _OPENMP
 #include <omp.h>
